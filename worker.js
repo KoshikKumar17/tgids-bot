@@ -292,16 +292,15 @@ async function handle(update, env) {
 
   const shared = m.users_shared || m.chat_shared;
   if (shared) {
-    // Delete the /pick command, the "Choose" message and the selection notice
     const cmdId = Math.floor(shared.request_id / 10);
-    await removeKeyboard(env, m.chat.id, cmdId ? [cmdId, cmdId + 1, m.message_id] : [m.message_id]);
+    await removeKeyboard(env, m.chat.id, cmdId ? [cmdId + 1] : []);
     const text = m.users_shared
       ? m.users_shared.users.map((u) => `👤 <b>Picked ID:</b> ${code(u.user_id)}`).join("\n\n")
       : `💬 <b>Picked chat ID:</b> ${code(m.chat_shared.chat_id)}`;
-    return send(text, { reply_parameters: undefined });
+    return send(text);
   }
   if (m.text === "❌ Cancel" && m.chat.type === "private")
-    return removeKeyboard(env, m.chat.id, [m.message_id - 1, m.message_id]);
+    return removeKeyboard(env, m.chat.id, [m.message_id - 1]);
 
   const [, cmd, target, arg] = (m.text || "").match(/^\/(\w+)(?:@(\w+))?(?:\s+(\S+))?/) || [];
   if (target) {
