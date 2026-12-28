@@ -1,0 +1,7 @@
+name = "tgids-bot"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Public settings only. Add BOT_TOKEN and WEBHOOK_SECRET as secrets, never here.
+[vars]
+DEPLOY_URL = "https://github.com/KoshikKumar17/tgids-bot"
