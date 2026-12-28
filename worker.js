@@ -233,19 +233,29 @@ This bot helps you find IDs of any Telegram channel, user, group, file, etc. Cli
 
 Made by @KoshikZ`;
 
-const pickKeyboard = {
+// request_id remembers which /pick command opened the keyboard
+const pickKeyboard = (id) => ({
   resize_keyboard: true,
+  one_time_keyboard: true,
   keyboard: [
     [
-      { text: "👤 User", request_users: { request_id: 1, user_is_bot: false } },
-      { text: "🤖 Bot", request_users: { request_id: 2, user_is_bot: true } },
+      { text: "👤 User", request_users: { request_id: id * 10 + 1, user_is_bot: false } },
+      { text: "🤖 Bot", request_users: { request_id: id * 10 + 2, user_is_bot: true } },
     ],
     [
-      { text: "👥 Group", request_chat: { request_id: 3, chat_is_channel: false } },
-      { text: "📢 Channel", request_chat: { request_id: 4, chat_is_channel: true } },
+      { text: "👥 Group", request_chat: { request_id: id * 10 + 3, chat_is_channel: false } },
+      { text: "📢 Channel", request_chat: { request_id: id * 10 + 4, chat_is_channel: true } },
     ],
+    [{ text: "❌ Cancel" }],
   ],
-};
+});
+
+// Telegram only removes a keyboard through a message, so send one and delete it
+async function removeKeyboard(env, chatId, alsoDelete) {
+  const res = await api(env, "sendMessage", { chat_id: chatId, text: "…", reply_markup: { remove_keyboard: true } });
+  const ids = [...alsoDelete, res.result?.message_id].filter(Boolean);
+  await api(env, "deleteMessages", { chat_id: chatId, message_ids: ids.sort((x, y) => x - y) });
+}
 
 async function handle(update, env) {
   if (update.callback_query?.data?.startsWith("x:")) return close(env, update.callback_query);
@@ -280,9 +290,18 @@ async function handle(update, env) {
       ...extra,
     });
 
-  if (m.users_shared)
-    return send(m.users_shared.users.map((u) => `👤 <b>Picked ID:</b> ${code(u.user_id)}`).join("\n"));
-  if (m.chat_shared) return send(`💬 <b>Picked chat ID:</b> ${code(m.chat_shared.chat_id)}`);
+  const shared = m.users_shared || m.chat_shared;
+  if (shared) {
+    // Delete the /pick command, the "Choose" message and the selection notice
+    const cmdId = Math.floor(shared.request_id / 10);
+    await removeKeyboard(env, m.chat.id, cmdId ? [cmdId, cmdId + 1, m.message_id] : [m.message_id]);
+    const text = m.users_shared
+      ? m.users_shared.users.map((u) => `👤 <b>Picked ID:</b> ${code(u.user_id)}`).join("\n\n")
+      : `💬 <b>Picked chat ID:</b> ${code(m.chat_shared.chat_id)}`;
+    return send(text, { reply_parameters: undefined });
+  }
+  if (m.text === "❌ Cancel" && m.chat.type === "private")
+    return removeKeyboard(env, m.chat.id, [m.message_id - 1, m.message_id]);
 
   const [, cmd, target, arg] = (m.text || "").match(/^\/(\w+)(?:@(\w+))?(?:\s+(\S+))?/) || [];
   if (target) {
@@ -302,7 +321,7 @@ async function handle(update, env) {
 
   if (cmd === "pick") {
     return isPrivate
-      ? send("Choose what to look up:", { reply_markup: pickKeyboard })
+      ? send("Choose what to look up:", { reply_markup: pickKeyboard(m.message_id) })
       : send("Use /pick in a private chat with me.");
   }
   if ((cmd === "id" || cmd === "me") && arg?.startsWith("@")) {
